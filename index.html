@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Molded Mayhem</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Molded Mayhem">
+<meta name="theme-color" content="#2b0153">
+<style>
+  html, body { margin: 0; min-height: 100%; background: #2b0153; color: #fff1cd;
+    font-family: "Trebuchet MS", Arial, sans-serif; -webkit-text-size-adjust: 100%; }
+  body { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center;
+    box-sizing: border-box; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+      max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  main { width: 100%; max-width: 380px; text-align: center; }
+  img { width: 100%; max-width: min(380px, 80vh); height: auto; display: block; margin: 0 auto 12px; }
+  form { display: none; }
+  .ask form { display: block; }
+  label { display: block; font-weight: bold; margin-bottom: 8px; }
+  input, button { box-sizing: border-box; width: 100%; min-height: 48px; border-radius: 12px; font: bold 18px "Trebuchet MS", Arial, sans-serif; }
+  input { border: 2px solid #18d8c8; background: #1a0033; color: #fff; text-align: center; padding: 0 12px; }
+  button { border: 0; margin-top: 10px; background: #ffd33d; color: #32180b; }
+  button:disabled { opacity: .6; }
+  :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  #note { min-height: 1.4em; margin: 12px 0 0; }
+  @media (orientation: landscape) and (max-height: 480px) {
+    main { max-width: 720px; display: flex; align-items: center; gap: 24px; }
+    main > * { flex: 1; min-width: 0; } }
+</style>
+</head>
+<body>
+<main>
+  <img src="logo.webp" alt="Molded Mayhem" width="900" height="506">
+  <div>
+    <form id="form">
+      <label for="code">Passcode</label>
+      <input id="code" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+      <button id="go">Play</button>
+    </form>
+    <p id="note" role="status">Loading</p>
+  </div>
+</main>
+<noscript>This game needs JavaScript.</noscript>
+<script>
+(() => {
+  'use strict';
+  const GAME = {"file":"game.7950e56e3451.bin","iv":"iDMXe1PaHylbIyDH","salt":"4F3GffuGMczL/03b5WzTSg==","rounds":600000};
+  const el = id => document.getElementById(id);
+  const say = text => { el('note').textContent = text; };
+  const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+
+  // The key is kept on this device, so the passcode is asked once. It cannot be exported from the browser.
+  const store = (mode, work) => new Promise((done, fail) => {
+    const open = indexedDB.open('molded-mayhem', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('keys');
+    open.onerror = () => fail(open.error);
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction('keys', mode), ask = work(tx.objectStore('keys'));
+      tx.oncomplete = () => { db.close(); done(ask.result); };
+      tx.onabort = tx.onerror = () => { db.close(); fail(tx.error); };
+    };
+  });
+  const remembered = () => store('readonly', s => s.get('key')).catch(() => null);
+  const remember = key => store('readwrite', s => s.put(key, 'key')).catch(() => {});
+
+  // Capitals, spaces and dashes don't matter. tools/pwa.js does the same.
+  const tidy = text => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  async function keyFrom(text) {
+    const raw = await crypto.subtle.importKey('raw', new TextEncoder().encode(tidy(text)), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes(GAME.salt), iterations: GAME.rounds },
+      raw, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  }
+
+  let packed;
+  const load = () => packed ||= fetch(GAME.file).then(r => {
+    if (!r.ok) throw new Error('missing');
+    return r.arrayBuffer();
+  }).catch(e => { packed = null; throw e; });
+
+  async function open(key) {
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(GAME.iv) }, key, await load());
+    return new TextDecoder().decode(plain);
+  }
+  // Also looks for a newer build, which opens the next time. Opening the game can cut an earlier look short,
+  // so it is asked again from there.
+  const keepOffline = () => navigator.serviceWorker?.register('sw.js').then(r => r.update()).catch(() => {});
+  function play(html) {
+    document.open();
+    document.write(html);
+    document.close();
+    keepOffline();
+  }
+  const ask = text => { document.body.className = 'ask'; say(text); };
+
+  el('form').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!tidy(el('code').value)) return say('Type the passcode first.');
+    el('go').disabled = true;
+    say('Opening the game');
+    try {
+      const key = await keyFrom(el('code').value), html = await open(key);
+      await remember(key);
+      play(html);
+    } catch (e) {
+      say(e.name === 'OperationError' ? 'That passcode is not right. Try again.'
+        : 'The game did not load. Check your connection, then try again.');
+      el('go').disabled = false;
+      el('code').select();
+    }
+  });
+
+  (async () => {
+    if (!window.crypto || !crypto.subtle) return say('Open this page with an https address.');
+    keepOffline();
+    const key = await remembered();
+    if (!key) return ask('');
+    try { play(await open(key)); } catch (e) {
+      ask(e.name === 'OperationError' ? 'The passcode has changed. Type the new one.'
+        : 'The game did not load. Check your connection, then reload.');
+    }
+  })();
+})();
+</script>
+</body>
+</html>
