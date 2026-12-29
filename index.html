@@ -21,8 +21,12 @@
       max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
   main { width: 100%; max-width: 380px; text-align: center; }
   img { width: 100%; max-width: min(380px, 80vh); height: auto; display: block; margin: 0 auto 12px; }
-  form { display: none; }
-  .ask form { display: block; }
+  form, details { display: none; }
+  .ask form, .ask details { display: block; }
+  details { margin-top: 12px; font-size: 14px; }
+  summary { padding: 12px; cursor: pointer; }
+  details p { margin: 0; line-height: 1.4; }
+  a { color: #18d8c8; }
   label { display: block; font-weight: bold; margin-bottom: 8px; }
   input, button { box-sizing: border-box; width: 100%; min-height: 48px; border-radius: 12px; font: bold 18px "Trebuchet MS", Arial, sans-serif; }
   input { border: 2px solid #18d8c8; background: #1a0033; color: #fff; text-align: center; padding: 0 12px; }
@@ -45,13 +49,20 @@
       <button id="go">Play</button>
     </form>
     <p id="note" role="status">Loading</p>
+    <details>
+      <summary>Credits</summary>
+      <p>Some fighting moves are adapted from motion data from the
+        <a href="https://accad.osu.edu/research/motion-lab/mocap-system-and-data">Open Motion Project</a>, Advanced
+        Computing Center for the Arts and Design (ACCAD), The Ohio State University,
+        <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</p>
+    </details>
   </div>
 </main>
 <noscript>This game needs JavaScript.</noscript>
 <script>
 (() => {
   'use strict';
-  const GAME = {"file":"game.7950e56e3451.bin","iv":"iDMXe1PaHylbIyDH","salt":"4F3GffuGMczL/03b5WzTSg==","rounds":600000};
+  const GAME = {"file":"game.469022d8a6ea.bin","iv":"tr/b/S3DQ/SdoAIE","salt":"4F3GffuGMczL/03b5WzTSg==","rounds":600000};
   const el = id => document.getElementById(id);
   const say = text => { el('note').textContent = text; };
   const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
