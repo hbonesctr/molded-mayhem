@@ -62,7 +62,7 @@
 <script>
 (() => {
   'use strict';
-  const GAME = {"file":"game.7706a2d83f20.bin","iv":"bGp5eSV9/zv8Yf4t","salt":"4F3GffuGMczL/03b5WzTSg==","rounds":600000};
+  const GAME = {"file":"game.bf650d8c291b.bin","iv":"ZvMEi4vHpplZogUD","size":3772289,"salt":"4F3GffuGMczL/03b5WzTSg==","rounds":600000,"looks":{"3D":{"file":"art1.ce31200625a7.bin","iv":"WUEvN1Ub1L6yhZbL","size":12477003},"2D":{"file":"art2.7cefddf3ba07.bin","iv":"6S5nmbFUCw/oIZwu","size":7823062}}};
   const el = id => document.getElementById(id);
   const say = text => { el('note').textContent = text; };
   const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
@@ -89,15 +89,38 @@
       raw, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   }
 
-  let packed;
-  const load = () => packed ||= fetch(GAME.file).then(r => {
+  // `tell` hears how many bytes have come. A file is asked for once, until it fails or `once` lets go of it.
+  const coming = {};
+  const load = ({ file, size }, tell) => coming[file] ||= (async () => {
+    const r = await fetch(file);
     if (!r.ok) throw new Error('missing');
-    return r.arrayBuffer();
-  }).catch(e => { packed = null; throw e; });
+    if (!tell || !r.body) return r.arrayBuffer();
+    const all = new Uint8Array(size), reader = r.body.getReader();
+    let at = 0;
+    for (let part; !(part = await reader.read()).done; at += part.value.length, tell(at)) all.set(part.value, at);
+    if (at !== size) throw new Error('cut short');
+    return all;
+  })().catch(e => { delete coming[file]; throw e; });
+  const unlock = async (key, part, tell) => crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(part.iv) }, key, await load(part, tell));
+
+  // The models of one look. A browser that can't unpack them could not draw them either: the game has simpler fighters for it.
+  async function models(key, look, tell) {
+    if (typeof DecompressionStream === 'undefined') return {};
+    const plain = await unlock(key, GAME.looks[look], tell);
+    delete coming[GAME.looks[look].file];
+    return new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+  }
+  const LOOK = 'molded-mayhem-look';
+  const lastLook = () => { try { return localStorage.getItem(LOOK); } catch { return null; } };
 
   async function open(key) {
-    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(GAME.iv) }, key, await load());
-    return new TextDecoder().decode(plain);
+    const html = new TextDecoder().decode(await unlock(key, GAME));   // a wrong passcode stops here
+    if (GAME.looks) {
+      const first = GAME.looks[lastLook()] ? lastLook() : '3D', { size } = GAME.looks[first];
+      const art = await models(key, first, at => say(`Loading the fighters, ${Math.floor(at / size * 100)}%`));
+      window.LOOKS = { first, art, get: look => models(key, look), keep: look => { try { localStorage.setItem(LOOK, look); } catch { /* private window */ } } };
+    }
+    return html;
   }
   // Also looks for a newer build, which opens the next time. Opening the game can cut an earlier look short,
   // so it is asked again from there.
@@ -129,7 +152,8 @@
 
   (async () => {
     if (!window.crypto || !crypto.subtle) return say('Open this page with an https address.');
-    keepOffline();
+    // On a first visit this waits for the game, so that nothing is downloaded twice.
+    if (navigator.serviceWorker?.controller) keepOffline();
     const key = await remembered();
     if (!key) return ask('');
     try { play(await open(key)); } catch (e) {
