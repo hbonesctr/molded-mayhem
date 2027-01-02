@@ -1,6 +1,6 @@
 /* Keeps the whole page on the device, so the game opens without a connection.
    Every build has its own cache. A page and its game file always come from the same build. */
-const NAME = 'molded-mayhem-', CACHE = NAME + 'a34e2afa8ff7', FILES = ["./","icon-180.png","icon-192.png","icon-512.png","icon-maskable-512.png","logo.webp","game.ddce99563bc5.bin","art1.ce31200625a7.bin","art2.7cefddf3ba07.bin","manifest.webmanifest"];
+const NAME = 'molded-mayhem-', CACHE = NAME + 'b267d3721cca', FILES = ["./","icon-180.png","icon-192.png","icon-512.png","icon-maskable-512.png","logo.webp","game.3f4475beb12f.bin","art1.b10e9c24ea67.bin","art2.771ba4bedc2c.bin","manifest.webmanifest"];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE)
